@@ -1,0 +1,19 @@
+# Requires Python 3.12+ (numpy 2.5 needs 3.12)
+
+# CPU-only PyTorch on Linux/Windows: the default PyPI wheel pulls several GB of
+# CUDA libraries. macOS has no +cpu build; its PyPI wheel is already CPU-only.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu; sys_platform != "darwin"
+torch==2.15.0; sys_platform == "darwin"
+
+fastapi==0.168.0
+uvicorn==0.56.0
+pydantic==2.14.4
+sentence-transformers==6.3.0
+numpy==2.5.5
+google-genai==3.9.0
+python-dotenv==1.2.4
+
+# Tests (httpx2 is what FastAPI's TestClient uses)
+pytest==9.2.0
+httpx2==2.18.1

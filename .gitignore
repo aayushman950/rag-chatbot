@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Virtual environment
+.venv/
+
+
+.env*
+!.env.example
+
+# Embedding cache, rebuilt from documents/ on startup
+.cache/
+*.npy
