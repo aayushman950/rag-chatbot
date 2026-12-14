@@ -1,12 +1,54 @@
-from fastapi import FastAPI
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
 
-from app.schemas import AskRequest, AskResponse
+from fastapi import FastAPI, HTTPException
 
-app = FastAPI(title="Tavor Trail Gear Help Assistant")
+from app.chunking import load_chunks
+from app.llm import FALLBACK, generate
+from app.retriever import Retriever
+from app.schemas import AskRequest, AskResponse, Source
+
+DOCUMENTS = Path(__file__).resolve().parent.parent / "documents"
+K = 5  # chunks searched and sent to Gemini; also the most sources a reply can have
+
+retriever: Retriever | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Check the key and load the model once at startup, not on every question."""
+    global retriever
+    if not os.environ.get("GEMINI_API_KEY"):  # app.llm has already read .env
+        raise RuntimeError("GEMINI_API_KEY is not set: copy .env.example to .env and add your key")
+    retriever = Retriever(load_chunks(DOCUMENTS))
+    yield
+
+
+app = FastAPI(title="Tavor Trail Gear Help Assistant", lifespan=lifespan)
 
 
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest) -> AskResponse:
-    """Answer a shopper's question from the store documents."""
-    # Stub until retrieval and the LLM are wired in.
-    return AskResponse(answer="Not implemented yet.", answerable=False, sources=[])
+    """Answer a shopper's question from the store documents.
+
+    A plain def, not async: search and the Gemini call block, so FastAPI runs this in a thread pool.
+    """
+    chunks = [chunk for chunk, _ in retriever.search(request.question, k=K)]
+    reply = generate(request.question, chunks)  # read only: may be the shared fallback
+    if reply is FALLBACK:
+        # Gemini failed (rate limit, overload, bad reply): say so, rather than claim the documents don't know
+        raise HTTPException(status_code=503, detail=FALLBACK.answer)
+
+    if not reply.answerable:
+        used = []
+    elif reply.cited:
+        used = [chunks[n - 1] for n in reply.cited]  # the passages Gemini used, most useful first
+    else:
+        used = chunks  # answered but cited nothing valid: show what search found rather than no sources
+
+    return AskResponse(
+        answer=reply.answer,
+        answerable=reply.answerable,
+        sources=[Source(document=c.document, passage=c.text) for c in used],
+    )

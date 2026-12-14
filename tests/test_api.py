@@ -1,15 +1,44 @@
+import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app import main
+from app.chunking import Chunk
+from app.llm import FALLBACK, LLMReply
 
-client = TestClient(app)
+# Without "with TestClient(...)" the startup step doesn't run, so no model loads and no key is needed
+client = TestClient(main.app)
+
+CHUNKS = [
+    Chunk("en_04_warranty.md", "Warranty > What it does not cover", "Zippers damaged by misuse."),
+    Chunk("he_03_repair_lab.md", "מעבדת התיקונים > מחירון", "| החלפת רוכסן | 90 ₪ |"),
+    Chunk("en_02_shipping_policy.md", "Shipping Policy > Standard delivery", "Costs 25 NIS."),
+]
 
 
-def test_ask_returns_required_fields():
-    response = client.post("/ask", json={"question": "How much does standard delivery cost?"})
+class FakeRetriever:
+    def search(self, question, k):
+        return [(chunk, 0.8) for chunk in CHUNKS[:k]]
 
+
+@pytest.fixture
+def reply_with(monkeypatch):
+    """Replace search and Gemini with fakes; Gemini returns the given reply."""
+    def install(reply):
+        monkeypatch.setattr(main, "retriever", FakeRetriever())
+        monkeypatch.setattr(main, "generate", lambda question, chunks: reply)
+    return install
+
+
+def ask(question="How much does a zipper repair cost?"):
+    response = client.post("/ask", json={"question": question})
     assert response.status_code == 200
-    body = response.json()
+    return response.json()
+
+
+def test_ask_returns_required_fields(reply_with):
+    reply_with(LLMReply(answerable=True, answer="90 NIS.", cited=[2]))
+    body = ask()
+
     assert set(body) == {"answer", "answerable", "sources"}
     assert isinstance(body["answer"], str)
     assert isinstance(body["answerable"], bool)
@@ -21,6 +50,40 @@ def test_ask_returns_required_fields():
         assert set(source) == {"document", "passage"}
         assert isinstance(source["document"], str)
         assert isinstance(source["passage"], str)
+
+
+def test_cited_passages_become_the_sources_in_cited_order(reply_with):
+    reply_with(LLMReply(answerable=True, answer="90 NIS.", cited=[2, 1]))
+    body = ask()
+
+    assert body["answer"] == "90 NIS."
+    assert body["sources"] == [
+        {"document": "he_03_repair_lab.md", "passage": "| החלפת רוכסן | 90 ₪ |"},
+        {"document": "en_04_warranty.md", "passage": "Zippers damaged by misuse."},
+    ]
+
+
+def test_unanswerable_has_no_sources(reply_with):
+    reply_with(LLMReply(answerable=False, answer="I don't have that information.", cited=[]))
+    body = ask("What does the Ridgeline Aravah 2 cost?")
+
+    assert body["answerable"] is False
+    assert body["sources"] == []
+
+
+def test_answer_without_citations_falls_back_to_search_results(reply_with):
+    reply_with(LLMReply(answerable=True, answer="90 NIS.", cited=[]))
+    body = ask()
+
+    assert [s["document"] for s in body["sources"]] == [c.document for c in CHUNKS]
+
+
+def test_gemini_failure_returns_503(reply_with):
+    reply_with(FALLBACK)
+    response = client.post("/ask", json={"question": "How much does a zipper repair cost?"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": FALLBACK.answer}
 
 
 def test_blank_question_is_rejected():
