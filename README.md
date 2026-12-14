@@ -4,6 +4,27 @@ A FastAPI service that answers shopper questions in English or Hebrew from the T
 
 ## Setup and run
 
+Needs Python 3.12+ and a free Gemini API key from https://aistudio.google.com/apikey. Runs on CPU; no GPU needed.
+
+```bash
+git clone https://github.com/aayushman950/rag-chatbot.git && cd rag-chatbot
+python3 -m venv .venv && source .venv/bin/activate      # Windows: python -m venv .venv, then .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                                     # then put your key after GEMINI_API_KEY=
+uvicorn app.main:app
+```
+
+The first start downloads the embedding model (about 1.1 GB) and embeds the documents, so it takes a minute or two; later starts take about 10 seconds. Wait for `Application startup complete`, then ask:
+
+```bash
+curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" \
+  -d '{"question": "How much does standard delivery cost?"}'
+```
+
+You can also try questions in the browser at http://localhost:8000/docs.
+
+Tests (no API key or model download needed): `pytest`. Retrieval check on the sample questions: `python scripts/eval.py`.
+
 ## Design
 
 ## Results
