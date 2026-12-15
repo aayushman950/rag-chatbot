@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 
 from app.chunking import load_chunks
-from app.llm import FALLBACK, generate, translate
+from app.llm import FALLBACK, NOT_FOUND, UNAVAILABLE, generate, is_hebrew, translate
 from app.retriever import Retriever
 from app.schemas import AskRequest, AskResponse, Source
 
@@ -39,13 +39,17 @@ def ask(request: AskRequest) -> AskResponse:
     translated = translate(request.question)
     if translated:  # if translation fails, the original search still works
         questions.append(translated)
+    # No similarity floor: q6 (unanswerable) scores 0.89 but q5 (answerable) only 0.82, so Gemini judges instead
     chunks = [chunk for chunk, _ in retriever.search_any(questions, k=K)]
     reply = generate(request.question, chunks)  # read only: may be the shared fallback
+    language = "Hebrew" if is_hebrew(request.question) else "English"
     if reply is FALLBACK:
         # Gemini failed (rate limit, overload, bad reply): say so, rather than claim the documents don't know
-        raise HTTPException(status_code=503, detail=FALLBACK.answer)
+        raise HTTPException(status_code=503, detail=UNAVAILABLE[language])
 
+    answer = reply.answer
     if not reply.answerable:
+        answer = NOT_FOUND[language]
         used = []
     elif reply.cited:
         used = [chunks[n - 1] for n in reply.cited]  # the passages Gemini used, most useful first
@@ -53,7 +57,7 @@ def ask(request: AskRequest) -> AskResponse:
         used = chunks  # answered but cited nothing valid: show what search found rather than no sources
 
     return AskResponse(
-        answer=reply.answer,
+        answer=answer,
         answerable=reply.answerable,
         sources=[Source(document=c.document, passage=c.text) for c in used],
     )

@@ -29,7 +29,17 @@ class LLMReply(BaseModel):
     cited: list[int]
 
 
-FALLBACK = LLMReply(answerable=False, answer="Sorry, I can't answer that right now. Please try again.", cited=[])
+# Fixed wording in the question's language, so these replies never vary or guess
+NOT_FOUND = {
+    "English": "Sorry, I don't have that information in our store documents.",
+    "Hebrew": "מצטערים, המידע הזה לא מופיע במסמכי החנות.",
+}
+UNAVAILABLE = {
+    "English": "Sorry, I can't answer that right now. Please try again.",
+    "Hebrew": "מצטערים, לא ניתן לענות על זה כרגע. נסו שוב.",
+}
+
+FALLBACK = LLMReply(answerable=False, answer=UNAVAILABLE["English"], cited=[])
 
 _client = None
 

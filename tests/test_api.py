@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.chunking import Chunk
-from app.llm import FALLBACK, LLMReply
+from app.llm import FALLBACK, NOT_FOUND, UNAVAILABLE, LLMReply
 
 # Without "with TestClient(...)" the startup step doesn't run, so no model loads and no key is needed
 client = TestClient(main.app)
@@ -75,7 +75,15 @@ def test_unanswerable_has_no_sources(reply_with):
     body = ask("What does the Ridgeline Aravah 2 cost?")
 
     assert body["answerable"] is False
+    assert body["answer"] == NOT_FOUND["English"]  # fixed wording, not Gemini's
     assert body["sources"] == []
+
+
+def test_unanswerable_hebrew_question_gets_the_hebrew_message(reply_with):
+    reply_with(LLMReply(answerable=False, answer="I don't have that information.", cited=[]))
+    body = ask("כמה עולה האוהל Aravah 2?")
+
+    assert body["answer"] == NOT_FOUND["Hebrew"]
 
 
 def test_answer_without_citations_falls_back_to_search_results(reply_with):
@@ -104,7 +112,15 @@ def test_gemini_failure_returns_503(reply_with):
     response = client.post("/ask", json={"question": "How much does a zipper repair cost?"})
 
     assert response.status_code == 503
-    assert response.json() == {"detail": FALLBACK.answer}
+    assert response.json() == {"detail": UNAVAILABLE["English"]}
+
+
+def test_gemini_failure_on_hebrew_question_returns_hebrew_detail(reply_with):
+    reply_with(FALLBACK)
+    response = client.post("/ask", json={"question": "כמה עולה תיקון רוכסן?"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": UNAVAILABLE["Hebrew"]}
 
 
 def test_blank_question_is_rejected():
