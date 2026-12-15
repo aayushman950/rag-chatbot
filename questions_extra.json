@@ -1,0 +1,74 @@
+[
+  {
+    "id": "x1",
+    "language": "en",
+    "question": "I'm a Summit Club member. What would I pay for the navigation course?",
+    "question_in_english": "I'm a Summit Club member. What would I pay for the navigation course?",
+    "answerable": true,
+    "expected_answer": "90 NIS for Summit Club members (120 NIS otherwise).",
+    "source_document": "he_06_workshops_and_hikes.md"
+  },
+  {
+    "id": "x2",
+    "language": "en",
+    "question": "Can I use PayPal when I'm buying in one of your shops?",
+    "question_in_english": "Can I use PayPal when I'm buying in one of your shops?",
+    "answerable": true,
+    "expected_answer": "No. PayPal is accepted on the website only.",
+    "source_document": "he_02_payments.md"
+  },
+  {
+    "id": "x3",
+    "language": "en",
+    "question": "What number do I call for help, and can I reach someone on a Friday?",
+    "question_in_english": "What number do I call for help, and can I reach someone on a Friday?",
+    "answerable": true,
+    "expected_answer": "04-555-0142. On Fridays the service centre is open 8:30 to 12:00.",
+    "source_document": "he_05_customer_service.md"
+  },
+  {
+    "id": "x4",
+    "language": "he",
+    "question": "לכמה זמן יש אחריות על תיק גב של Ridgeline?",
+    "question_in_english": "How long is the warranty on a Ridgeline backpack?",
+    "answerable": true,
+    "expected_answer": "5 years from the date of purchase.",
+    "source_document": "en_04_warranty.md"
+  },
+  {
+    "id": "x5",
+    "language": "he",
+    "question": "כמה עולה להצטרף למועדון הלקוחות, ויש דמי חבר שנתיים?",
+    "question_in_english": "How much does it cost to join the customer club, and is there a yearly fee?",
+    "answerable": true,
+    "expected_answer": "A one-time fee of 39 NIS. There is no annual fee.",
+    "source_document": "en_05_summit_club.md"
+  },
+  {
+    "id": "x6",
+    "language": "he",
+    "question": "מותר לכבס את האוהל במכונת כביסה?",
+    "question_in_english": "Is it OK to wash the tent in a washing machine?",
+    "answerable": true,
+    "expected_answer": "No. Never put a tent in a washing machine or dryer; clean it by hand with a soft sponge, cold water and mild soap.",
+    "source_document": "en_06_tent_care_guide.md"
+  },
+  {
+    "id": "x7",
+    "language": "en",
+    "question": "How long has your company been around?",
+    "question_in_english": "How long has your company been around?",
+    "answerable": true,
+    "expected_answer": "It was founded in 2011.",
+    "source_document": "en_01_company_overview.md"
+  },
+  {
+    "id": "x8",
+    "language": "en",
+    "question": "If I back out of a guided hike two days before it starts, do I get my money back?",
+    "question_in_english": "If I back out of a guided hike two days before it starts, do I get my money back?",
+    "answerable": true,
+    "expected_answer": "No full refund: cancelling later than 72 hours before gives a 50% credit for another activity, valid for a year.",
+    "source_document": "he_06_workshops_and_hikes.md"
+  }
+]

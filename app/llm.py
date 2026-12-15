@@ -34,16 +34,39 @@ FALLBACK = LLMReply(answerable=False, answer="Sorry, I can't answer that right n
 _client = None
 
 
+def get_client() -> genai.Client:
+    """Created on first use, so importing this file needs no API key."""
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    return _client
+
+
+def translate(question: str) -> str | None:
+    """Translate the question into the other language (Hebrew <-> English), or None if Gemini fails.
+
+    Searching with both versions finds passages written in the other language,
+    which e5 alone ranks too low (e.g. an English question about a Hebrew-only price list).
+    """
+    target = "English" if is_hebrew(question) else "Hebrew"
+    try:
+        response = get_client().models.generate_content(
+            model=MODEL,
+            contents=f"Translate this shopper's question into {target}. Reply with the translation only.\n\n{question}",
+            config=types.GenerateContentConfig(temperature=0, thinking_config=types.ThinkingConfig(thinking_level="low")),
+        )
+        return (response.text or "").strip() or None
+    except Exception:
+        log.exception("Translation failed; searching with the original question only")
+        return None
+
+
 def generate(question: str, chunks: list[Chunk]) -> LLMReply:
     """Answer the question from the chunks, or return FALLBACK if Gemini fails."""
-    global _client
-    if _client is None:  # created on first use, so importing this file needs no API key
-        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-
-    language = "Hebrew" if is_mostly_hebrew(question) else "English"
+    language = "Hebrew" if is_hebrew(question) else "English"
     passages = "\n\n".join(f"[{n}] {c.document} > {c.heading_path}\n{c.text}" for n, c in enumerate(chunks, 1))
     try:
-        response = _client.models.generate_content(
+        response = get_client().models.generate_content(
             model=MODEL,
             # Naming the language outright: "the question's language" alone let Hebrew passages pull English answers into Hebrew
             contents=f"Passages:\n\n{passages}\n\nQuestion: {question}\n\nWrite the answer in {language}.",
@@ -71,13 +94,15 @@ def generate(question: str, chunks: list[Chunk]) -> LLMReply:
     return reply
 
 
-def is_mostly_hebrew(text: str) -> bool:
-    """True if more words contain Hebrew letters than English ones.
+def is_hebrew(text: str) -> bool:
+    """True if the first word with letters is Hebrew: a sentence's grammar is in the language it starts in.
 
-    Counting words, not checking for any Hebrew, keeps "What does מחירון mean?" English
-    and "כמה עולה אוהל Ridgeline Aravah 2?" Hebrew.
+    So "מה ה-return window לחברי Summit Club?" is Hebrew despite its English terms,
+    and "What does the word מחירון mean?" is English.
     """
-    words = text.split()
-    hebrew = sum(any("\u05d0" <= ch <= "\u05ea" for ch in w) for w in words)
-    english = sum(any(ch.isascii() and ch.isalpha() for ch in w) for w in words)
-    return hebrew > english
+    for word in text.split():
+        if any("\u05d0" <= ch <= "\u05ea" for ch in word):
+            return True
+        if any(ch.isascii() and ch.isalpha() for ch in word):
+            return False
+    return False

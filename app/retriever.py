@@ -42,3 +42,15 @@ class Retriever:
         scores = self.vectors @ query
         best = np.argsort(-scores)[:k]
         return [(self.chunks[i], float(scores[i])) for i in best]
+
+    def search_any(self, questions: list[str], k: int = 5) -> list[tuple[Chunk, float]]:
+        """Search with several versions of one question; each chunk keeps its best score.
+
+        Used with the question and its translation, so a passage in either language can rank high.
+        """
+        best: dict[int, tuple[Chunk, float]] = {}
+        for question in questions:
+            for chunk, score in self.search(question, k):  # a chunk outside every top k can't make the merged top k
+                if id(chunk) not in best or score > best[id(chunk)][1]:
+                    best[id(chunk)] = (chunk, score)
+        return sorted(best.values(), key=lambda pair: -pair[1])[:k]

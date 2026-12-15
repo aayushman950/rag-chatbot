@@ -77,3 +77,14 @@ def test_changed_chunk_makes_a_new_cache(model, tmp_path):
 def test_no_chunks_is_rejected(model, tmp_path):
     with pytest.raises(ValueError):
         Retriever([], model=model, cache_dir=tmp_path)
+
+
+def test_search_any_keeps_each_chunks_best_score(model, tmp_path):
+    retriever = Retriever(CHUNKS, model=model, cache_dir=tmp_path)
+
+    results = retriever.search_any(["How much does delivery cost?", "Can I get a refund?"], k=3)
+
+    documents = [chunk.document for chunk, _ in results]
+    assert sorted(documents[:2]) == ["a.md", "b.md"]  # each question's best match makes the top
+    assert len(documents) == len(set(documents)) == 3  # no chunk listed twice
+    assert [s for _, s in results] == sorted((s for _, s in results), reverse=True)

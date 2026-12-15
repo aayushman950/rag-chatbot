@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 
 from app.chunking import load_chunks
-from app.llm import FALLBACK, generate
+from app.llm import FALLBACK, generate, translate
 from app.retriever import Retriever
 from app.schemas import AskRequest, AskResponse, Source
 
@@ -32,9 +32,14 @@ app = FastAPI(title="Tavor Trail Gear Help Assistant", lifespan=lifespan)
 def ask(request: AskRequest) -> AskResponse:
     """Answer a shopper's question from the store documents.
 
-    A plain def, not async: search and the Gemini call block, so FastAPI runs this in a thread pool.
+    A plain def, not async: search and the Gemini calls block, so FastAPI runs this in a thread pool.
     """
-    chunks = [chunk for chunk, _ in retriever.search(request.question, k=K)]
+    # Search with the question and its translation: e5 alone ranks passages in the other language too low
+    questions = [request.question]
+    translated = translate(request.question)
+    if translated:  # if translation fails, the original search still works
+        questions.append(translated)
+    chunks = [chunk for chunk, _ in retriever.search_any(questions, k=K)]
     reply = generate(request.question, chunks)  # read only: may be the shared fallback
     if reply is FALLBACK:
         # Gemini failed (rate limit, overload, bad reply): say so, rather than claim the documents don't know

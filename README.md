@@ -23,7 +23,9 @@ curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" \
 
 You can also try questions in the browser at http://localhost:8000/docs.
 
-Tests (no API key or model download needed): `pytest`. Retrieval check on the sample questions: `python scripts/eval.py`.
+Tests (no API key or model download needed): `pytest`.
+
+Retrieval check (uses your API key; pauses between questions for the free tier): `python scripts/eval.py` for the six sample questions, `python scripts/eval.py questions_extra.json` for eight extra questions I wrote to test cross-language search.
 
 ## Design
 
@@ -32,5 +34,7 @@ Tests (no API key or model download needed): `pytest`. Retrieval check on the sa
 ## Decision log
 
 ## Limitations
+
+- Hebrew written in Latin letters ("kama ole mishloach?") is found by search but answered in English.
 
 ## Time spent

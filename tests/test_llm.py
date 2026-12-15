@@ -4,7 +4,7 @@ import pytest
 
 from app import llm
 from app.chunking import Chunk
-from app.llm import FALLBACK, LLMReply, generate, is_mostly_hebrew
+from app.llm import FALLBACK, LLMReply, generate, is_hebrew, translate
 
 CHUNKS = [
     Chunk("a.md", "Shipping > Standard delivery", "Costs 25 NIS."),
@@ -76,6 +76,24 @@ def test_unanswerable_reply_cites_nothing(use_client):
     ("What does the word מחירון mean?", False),
     ("כמה עולה משלוח?", True),
     ("כמה עולה אוהל Ridgeline Aravah 2?", True),
+    ("מה ה-return window לחברי Summit Club?", True),  # Hebrew sentence, mostly English terms
+    ("2 אוהלים?", True),  # a number has no letters, so it doesn't decide
 ])
-def test_language_follows_most_words(question, hebrew):
-    assert is_mostly_hebrew(question) is hebrew
+def test_language_follows_the_first_word(question, hebrew):
+    assert is_hebrew(question) is hebrew
+
+
+def test_translate_asks_for_the_other_language(use_client):
+    client = use_client(FakeClient(text="  כמה עולה משלוח?\n"))
+
+    assert translate("How much is delivery?") == "כמה עולה משלוח?"
+    assert "into Hebrew" in client.prompt
+
+    translate("כמה עולה משלוח?")
+    assert "into English" in client.prompt
+
+
+def test_failed_translation_returns_none(use_client):
+    use_client(FakeClient(error=RuntimeError("429 RESOURCE_EXHAUSTED")))
+
+    assert translate("How much is delivery?") is None

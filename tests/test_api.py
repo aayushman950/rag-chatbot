@@ -16,16 +16,23 @@ CHUNKS = [
 
 
 class FakeRetriever:
-    def search(self, question, k):
+    def __init__(self):
+        self.questions = None
+
+    def search_any(self, questions, k):
+        self.questions = questions  # remembered, so a test can check the translation was searched
         return [(chunk, 0.8) for chunk in CHUNKS[:k]]
 
 
 @pytest.fixture
 def reply_with(monkeypatch):
-    """Replace search and Gemini with fakes; Gemini returns the given reply."""
-    def install(reply):
-        monkeypatch.setattr(main, "retriever", FakeRetriever())
+    """Replace search, translation and Gemini with fakes; Gemini returns the given reply."""
+    def install(reply, translation=None):
+        retriever = FakeRetriever()
+        monkeypatch.setattr(main, "retriever", retriever)
+        monkeypatch.setattr(main, "translate", lambda question: translation)
         monkeypatch.setattr(main, "generate", lambda question, chunks: reply)
+        return retriever
     return install
 
 
@@ -76,6 +83,20 @@ def test_answer_without_citations_falls_back_to_search_results(reply_with):
     body = ask()
 
     assert [s["document"] for s in body["sources"]] == [c.document for c in CHUNKS]
+
+
+def test_searches_with_the_translation_too(reply_with):
+    retriever = reply_with(LLMReply(answerable=True, answer="90 NIS.", cited=[2]), translation="כמה עולה תיקון רוכסן?")
+    ask("How much does a zipper repair cost?")
+
+    assert retriever.questions == ["How much does a zipper repair cost?", "כמה עולה תיקון רוכסן?"]
+
+
+def test_failed_translation_searches_the_original_only(reply_with):
+    retriever = reply_with(LLMReply(answerable=True, answer="90 NIS.", cited=[2]), translation=None)
+    ask("How much does a zipper repair cost?")
+
+    assert retriever.questions == ["How much does a zipper repair cost?"]
 
 
 def test_gemini_failure_returns_503(reply_with):
