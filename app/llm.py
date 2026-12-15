@@ -41,6 +41,9 @@ UNAVAILABLE = {
 
 FALLBACK = LLMReply(answerable=False, answer=UNAVAILABLE["English"], cited=[])
 
+# 2 tries, each with a time limit in milliseconds (10 s is the shortest Gemini accepts).
+LIMIT = types.HttpOptions(timeout=10_000, retry_options=types.HttpRetryOptions(attempts=2))
+
 _client = None
 
 
@@ -63,7 +66,11 @@ def translate(question: str) -> str | None:
         response = get_client().models.generate_content(
             model=MODEL,
             contents=f"Translate this shopper's question into {target}. Reply with the translation only.\n\n{question}",
-            config=types.GenerateContentConfig(temperature=0, thinking_config=types.ThinkingConfig(thinking_level="low")),
+            config=types.GenerateContentConfig(
+                temperature=0,
+                thinking_config=types.ThinkingConfig(thinking_level="low"),
+                http_options=LIMIT,
+            ),
         )
         return (response.text or "").strip() or None
     except Exception:
@@ -86,6 +93,7 @@ def generate(question: str, chunks: list[Chunk]) -> LLMReply:
                 response_mime_type="application/json",
                 response_schema=LLMReply,  # constrains the reply to this JSON shape
                 thinking_config=types.ThinkingConfig(thinking_level="low"),
+                http_options=LIMIT,
             ),
         )
         reply = response.parsed

@@ -25,7 +25,7 @@ You can also try questions in the browser at http://localhost:8000/docs.
 
 Tests (no API key or model download needed): `pytest`.
 
-Retrieval check (uses your API key; pauses between questions for the free tier): `python scripts/eval.py` for the six sample questions, `python scripts/eval.py questions_extra.json` for eight extra questions I wrote to test cross-language search.
+Eval (uses your API key; pauses between questions for the free tier): `python scripts/eval.py` asks the six sample questions through `/ask` and prints, for each, whether `answerable` and the source document match, the time taken and the answer. `python scripts/eval.py questions_extra.json` runs eleven extra questions I wrote: cross-language ones, plus one answerable with a "no" and two that are close to the documents but unanswerable.
 
 ## Design
 

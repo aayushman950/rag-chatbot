@@ -70,5 +70,32 @@
     "answerable": true,
     "expected_answer": "No full refund: cancelling later than 72 hours before gives a 50% credit for another activity, valid for a year.",
     "source_document": "he_06_workshops_and_hikes.md"
+  },
+  {
+    "id": "x9",
+    "language": "en",
+    "question": "Do you repair climbing harnesses?",
+    "question_in_english": "Do you repair climbing harnesses?",
+    "answerable": true,
+    "expected_answer": "No: the repair lab does not repair climbing ropes, harnesses or carabiners.",
+    "source_document": "he_03_repair_lab.md"
+  },
+  {
+    "id": "x10",
+    "language": "en",
+    "question": "How much does the Aravah 2 weigh without poles?",
+    "question_in_english": "How much does the Aravah 2 weigh without poles?",
+    "answerable": false,
+    "expected_answer": "The documents do not say: the guide gives 1.9 kg only including pegs and poles.",
+    "source_document": null
+  },
+  {
+    "id": "x11",
+    "language": "he",
+    "question": "האם אתם מוכרים אופניים?",
+    "question_in_english": "Do you sell bicycles?",
+    "answerable": false,
+    "expected_answer": "The documents do not say.",
+    "source_document": null
   }
 ]

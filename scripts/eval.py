@@ -1,7 +1,8 @@
-"""Check that search finds the expected document for each sample question.
+"""Ask each question through the real /ask endpoint and check the reply.
 
-Shows each question's rank with plain search and with the translated second search that /ask uses.
-Translation calls Gemini, so this needs GEMINI_API_KEY and pauses between questions for the free tier.
+A question passes when answerable matches the expected value and, if it is answerable,
+the expected document is among the sources. The answer text is printed to check by eye.
+Calls Gemini, so this needs GEMINI_API_KEY and pauses between questions for the free tier.
 
 Run from anywhere: python scripts/eval.py [questions file, default questions.json]
 """
@@ -10,45 +11,55 @@ import sys
 import time
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # so "app" imports when run as a script
 
-from app.chunking import load_chunks
-from app.llm import translate
-from app.retriever import Retriever
+from app.main import app
 
-K = 5  # the number of sources /ask returns
+PAUSE = 8  # seconds between questions: two Gemini calls each, so at most 15 calls a minute, the free tier's limit
 
-retriever = Retriever(load_chunks(ROOT / "documents"))
 questions_file = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "questions.json"
 questions = json.loads(questions_file.read_text(encoding="utf-8"))
 
 
-def rank(results, document):
-    return next((str(i) for i, (chunk, _) in enumerate(results, 1) if chunk.document == document), "miss")
+def ask(client, question):
+    """POST /ask, retrying once if Gemini is busy (503); returns the response and the seconds it took.
+
+    The time includes any retry and its wait: it is what the shopper would have waited.
+    """
+    start = time.perf_counter()
+    for attempt in range(2):
+        response = client.post("/ask", json={"question": question})
+        if response.status_code != 503 or attempt == 1:
+            return response, time.perf_counter() - start
+        time.sleep(20)
 
 
-print(f"{'id':<4}{'lang':<6}{'plain':<7}{'+translated':<13}{'expected document':<31}{'#1 result (any document)':<31}{'#1 score':<10}question")
-plain_hits, hits, answerable, unanswerable_scores = 0, 0, 0, []
-for q in questions:
-    translated = translate(q["question"])
-    plain = retriever.search(q["question"], k=K)
-    both = retriever.search_any([q["question"], translated] if translated else [q["question"]], k=K)
-    top_document, top_score = both[0][0].document, both[0][1]
-    if q["answerable"]:
-        answerable += 1
-        expected = q["source_document"]
-        plain_rank, both_rank = rank(plain, expected), rank(both, expected)
-        plain_hits += plain_rank != "miss"
-        hits += both_rank != "miss"
-    else:
-        plain_rank = both_rank = "-"
-        expected = "(unanswerable)"
-        unanswerable_scores.append(f"{q['id']} {top_score:.3f}")
-    question = q["question"] if len(q["question"]) <= 50 else q["question"][:49] + "…"
-    print(f"{q['id']:<4}{q['language']:<6}{plain_rank:<7}{both_rank:<13}{expected:<31}{top_document:<31}{top_score:<10.3f}{question}", flush=True)
-    time.sleep(4)  # about 15 Gemini calls a minute at most, under the free tier's limit
+passed, errors, times = 0, 0, []
+with TestClient(app) as client:  # "with" runs startup: loads the model and checks the key
+    print(f"{'id':<5}{'result':<8}{'answerable':<12}{'source':<8}{'seconds':<9}answer")
+    for q in questions:
+        response, seconds = ask(client, q["question"])
+        if response.status_code != 200:
+            print(f"{q['id']:<5}{'ERROR':<8}{'-':<12}{'-':<8}{seconds:<9.1f}HTTP {response.status_code}: {response.json()}", flush=True)
+            errors += 1
+            time.sleep(PAUSE)
+            continue
+        body = response.json()
+        times.append(seconds)
+        documents = [s["document"] for s in body["sources"]]
+        if q["answerable"]:
+            # Position of the expected document among the sources, or "miss"
+            source = str(documents.index(q["source_document"]) + 1) if q["source_document"] in documents else "miss"
+        else:
+            source = "-" if not documents else "extra"  # unanswerable replies should cite nothing
+        ok = body["answerable"] == q["answerable"] and source not in ("miss", "extra")
+        passed += ok
+        print(f"{q['id']:<5}{'PASS' if ok else 'FAIL':<8}{str(body['answerable']):<12}{source:<8}{seconds:<9.1f}{body['answer']}", flush=True)
+        time.sleep(PAUSE)
 
-print(f"\nFound in top {K}: {plain_hits}/{answerable} with plain search, {hits}/{answerable} with the translated search")
-if unanswerable_scores:
-    print(f"Top score for unanswerable questions: {', '.join(unanswerable_scores)}")
+print(f"\nPassed {passed}/{len(questions)}" + (f", {errors} Gemini error(s)" if errors else "") + " (check the answer text by eye)")
+if times:
+    print(f"Seconds per question: average {sum(times) / len(times):.1f}, slowest {max(times):.1f}")
